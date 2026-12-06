@@ -8,11 +8,11 @@ from rosie.documents import chunks
 
 
 class LlamaCppEmbeddingClient:
-    def __init__(self, model: str, base_url: str) -> None:
+    def __init__(self, model: str, base_url: str, api_key: str = "llama.cpp") -> None:
         self.embeddings = OpenAIEmbeddings(
             model=model,
             base_url=base_url,
-            api_key="llama.cpp",
+            api_key=api_key,
             check_embedding_ctx_length=False,
         )
 
@@ -34,6 +34,7 @@ class KnowledgeBase:
         self.embeddings = LlamaCppEmbeddingClient(
             model=settings.llama_embedding_model,
             base_url=settings.llama_embedding_base_url,
+            api_key=settings.llama_embedding_api_key.get_secret_value(),
         )
         self.collection = settings.qdrant_collection
 

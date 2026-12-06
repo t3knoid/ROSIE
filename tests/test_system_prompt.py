@@ -288,3 +288,41 @@ def test_investigation_gives_the_whole_runbook_in_page_order() -> None:
     assert [item["text"] for item in result["evidence"]] == ["Certbot overview."] + [item["text"] for item in stored]
     assert context.index("Run generate_all_certs.yml.") < context.index("Run stage_all_certs.yml.") < context.index("Verify in a browser.")
     assert f"the closest indexed runbook is {source}; its text, in page order, is in the evidence above." in context
+
+
+def test_chat_model_sends_the_configured_api_key_and_output_limit(monkeypatch) -> None:
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(workflow.settings, "llama_chat_base_url", "https://api.cloudflare.com/client/v4/accounts/abc/ai/v1")
+    monkeypatch.setattr(workflow.settings, "llama_chat_model", "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
+    monkeypatch.setattr(workflow.settings, "llama_chat_api_key", SecretStr("cf-token"))
+    monkeypatch.setattr(workflow.settings, "chat_max_output_tokens", 1536)
+
+    llm = workflow.chat_model()
+    payload = llm._get_request_payload([HumanMessage(content="hi")])
+
+    assert llm.openai_api_key.get_secret_value() == "cf-token"
+    assert llm.openai_api_base == "https://api.cloudflare.com/client/v4/accounts/abc/ai/v1"
+    # Sent both ways, because some OpenAI-compatible servers read only max_tokens.
+    assert payload["max_completion_tokens"] == 1536
+    assert payload["extra_body"] == {"max_tokens": 1536}
+
+
+def test_runbook_drafts_get_a_larger_output_limit(monkeypatch) -> None:
+    limits: list[int] = []
+
+    class DraftLLM:
+        def with_structured_output(self, model, method):
+            return self
+
+        def invoke(self, messages):
+            return None
+
+    def fake_chat_openai(**kwargs):
+        limits.append(kwargs["extra_body"]["max_tokens"])
+        return DraftLLM()
+
+    monkeypatch.setattr(workflow, "ChatOpenAI", fake_chat_openai)
+    workflow.draft_runbook("Radarr is down", [])
+
+    assert limits == [workflow.RUNBOOK_MAX_OUTPUT_TOKENS]

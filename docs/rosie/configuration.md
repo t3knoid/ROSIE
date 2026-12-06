@@ -56,6 +56,8 @@ These control the two llama.cpp servers. Models are loaded from local GGUF files
 | `LLAMA_EMBEDDING_UBATCH_SIZE` | `1024` | Embedding micro-batch size in tokens. Must be at least the longest passage (about 300 tokens by default); larger values use more memory. |
 | `LLAMA_CHAT_BASE_URL` | `http://llama-chat:8080/v1` in Compose; `http://localhost:8080/v1` otherwise | Chat server API URL. Change only to use a server outside Compose. |
 | `LLAMA_EMBEDDING_BASE_URL` | `http://llama-embeddings:8081/v1` in Compose; `http://localhost:8081/v1` otherwise | Embedding server API URL. |
+| `LLAMA_CHAT_API_KEY` | `llama.cpp` | Bearer token sent to the chat API. llama.cpp ignores it; set it when `LLAMA_CHAT_BASE_URL` points at a hosted API. See [Hosted Chat Model](#hosted-chat-model-cloudflare-workers-ai). |
+| `LLAMA_EMBEDDING_API_KEY` | `llama.cpp` | Same, for the embedding API. |
 
 Review each model's license before use. The default chat model is subject to Meta's Llama 3.2 license.
 
@@ -71,6 +73,39 @@ sudo docker compose up -d
 ```
 
 Then re-run `POST /api/ingest/local` or re-upload any files that were not from the configured web sources. The old collection stays in Qdrant until you delete it.
+
+### Hosted Chat Model (Cloudflare Workers AI)
+
+ROSIE can send questions to any OpenAI-compatible API instead of the local `llama-chat` server, so the host needs no GPU for chat. Embeddings can stay local, which keeps the existing Qdrant index valid; the embedding model is small enough to run on the CPU (set `LLAMA_N_GPU_LAYERS=0` and use the `server` image instead of `server-cuda` if the host has no GPU).
+
+For Cloudflare Workers AI:
+
+1. In the Cloudflare dashboard, copy your account ID, then create an API token from the **Workers AI** token template.
+2. Add to `.env`:
+
+   ```sh
+   LLAMA_CHAT_BASE_URL=https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/v1
+   LLAMA_CHAT_MODEL=@cf/meta/llama-3.3-70b-instruct-fp8-fast
+   LLAMA_CHAT_API_KEY=<token>
+   ```
+
+3. Start the stack without the local chat server:
+
+   ```sh
+   sudo docker compose up -d qdrant llama-embeddings
+   sudo docker compose up -d --no-deps app
+   ```
+
+   A plain `docker compose up -d` also starts `llama-chat`, because the app depends on it. ROSIE ignores it while `LLAMA_CHAT_BASE_URL` points elsewhere; stop it with `sudo docker compose stop llama-chat`.
+
+Notes:
+
+- Workers AI includes 10,000 Neurons a day at no charge, reset at 00:00 UTC. On the Workers Free plan, requests past that fail and ROSIE returns 503 until the reset; on Workers Paid they are billed. Cloudflare's pricing page lists the Neurons each model uses per token.
+- Choose a model that supports JSON Mode (such as `@cf/meta/llama-3.3-70b-instruct-fp8-fast` or `@cf/meta/llama-3.1-8b-instruct`), or runbook drafts fail. Cloudflare does not guarantee a model satisfies the schema, so a draft can still fail occasionally; retry it.
+- Check the model's context window on its Cloudflare page. It must hold the system prompt, evidence, question and `CHAT_MAX_OUTPUT_TOKENS`.
+- Questions and retrieved documentation are sent to Cloudflare. Don't index anything you would not send to a third party.
+
+Other providers with free tiers, and the settings for each, are compared in [Free LLM APIs](free-llms.md).
 
 ## Answers and Retrieval
 

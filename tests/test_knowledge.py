@@ -38,11 +38,11 @@ class FakeQdrant:
 
 
 def test_llama_cpp_embedding_client_uses_openai_compatible_api(monkeypatch) -> None:
-    clients: list[tuple[str, str, bool]] = []
+    clients: list[tuple[str, str, str, bool]] = []
 
     class FakeOpenAIEmbeddings:
         def __init__(self, *, model: str, base_url: str, api_key: str, check_embedding_ctx_length: bool) -> None:
-            clients.append((model, base_url, check_embedding_ctx_length))
+            clients.append((model, base_url, api_key, check_embedding_ctx_length))
 
         def embed_documents(self, texts: list[str]) -> list[list[float]]:
             return [[0.1, 0.2] for _ in texts]
@@ -51,11 +51,11 @@ def test_llama_cpp_embedding_client_uses_openai_compatible_api(monkeypatch) -> N
             return [0.1, 0.2]
 
     monkeypatch.setattr("rosie.knowledge.OpenAIEmbeddings", FakeOpenAIEmbeddings)
-    embeddings = LlamaCppEmbeddingClient("local-embedding", "http://llama.test:8081/v1")
+    embeddings = LlamaCppEmbeddingClient("local-embedding", "http://llama.test:8081/v1", "cf-token")
 
     assert embeddings.embed_documents(["first", "second"]) == [[0.1, 0.2], [0.1, 0.2]]
     assert embeddings.embed_query("query") == [0.1, 0.2]
-    assert clients == [("local-embedding", "http://llama.test:8081/v1", False)]
+    assert clients == [("local-embedding", "http://llama.test:8081/v1", "cf-token", False)]
 
 
 def test_ingest_replaces_existing_source_chunks_without_duplicates() -> None:

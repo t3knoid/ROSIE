@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     llama_embedding_base_url: str = "http://localhost:8081/v1"
     llama_chat_model: str = "local-chat"
     llama_embedding_model: str = "local-embedding"
+    # Bearer tokens for hosted OpenAI-compatible APIs such as Cloudflare Workers AI. llama.cpp
+    # ignores them, so the defaults only need changing when a base URL points at a hosted service.
+    llama_chat_api_key: SecretStr = SecretStr("llama.cpp")
+    llama_embedding_api_key: SecretStr = SecretStr("llama.cpp")
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "rosie_documents"
     relevance_threshold: float = 0.35

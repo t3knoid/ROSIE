@@ -7,6 +7,7 @@ To install and start ROSIE, follow the [quick start in the repository README](..
 ## Using and Running ROSIE
 
 - [Configuration](configuration.md): every setting, its default, and what to restart after changing it.
+- [Free LLM APIs](free-llms.md): free hosted chat providers compared, and the `.env` lines for each.
 - [Source sync](operations/source-sync.md): when documentation is synced, why chat can be locked, and the optional scheduled sync.
 - [Troubleshooting](operations/troubleshooting.md): common problems and where to look.
 - [GPU acceleration](operations/gpu-acceleration.md): NVIDIA setup, VRAM tuning, and response speed, using a Tesla P4 as the example.

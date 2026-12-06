@@ -112,15 +112,28 @@ def _truncation_note() -> str:
     )
 
 
-def build_investigation_graph(knowledge: KnowledgeBase | None = None, llm=None):
-    knowledge = knowledge or KnowledgeBase()
-    llm = llm or ChatOpenAI(
+# Runbook drafts are structured JSON and fail to parse if cut off, so they get more room than answers.
+RUNBOOK_MAX_OUTPUT_TOKENS = 4096
+
+
+def chat_model(max_tokens: int | None = None) -> ChatOpenAI:
+    """The chat model client: llama.cpp by default, or any OpenAI-compatible API such as Cloudflare Workers AI."""
+    max_tokens = max_tokens or settings.chat_max_output_tokens
+    return ChatOpenAI(
         model=settings.llama_chat_model,
         base_url=settings.llama_chat_base_url,
-        api_key="llama.cpp",
-        max_tokens=settings.chat_max_output_tokens,
+        api_key=settings.llama_chat_api_key.get_secret_value(),
+        max_tokens=max_tokens,
+        # langchain-openai sends the limit as max_completion_tokens. Some hosted models, including
+        # Cloudflare Workers AI, may read only max_tokens, and Cloudflare defaults it to 256.
+        extra_body={"max_tokens": max_tokens},
         temperature=0,
     )
+
+
+def build_investigation_graph(knowledge: KnowledgeBase | None = None, llm=None):
+    knowledge = knowledge or KnowledgeBase()
+    llm = llm or chat_model()
 
     def observe(state: InvestigationState) -> dict:
         evidence = knowledge.search(state["question"], limit=settings.chat_evidence_limit)
@@ -183,12 +196,7 @@ def build_investigation_graph(knowledge: KnowledgeBase | None = None, llm=None):
 def draft_runbook(incident: str, evidence: list[dict[str, str | float]]):
     from rosie.models import Runbook
 
-    llm = ChatOpenAI(
-        model=settings.llama_chat_model,
-        base_url=settings.llama_chat_base_url,
-        api_key="llama.cpp",
-        temperature=0,
-    ).with_structured_output(Runbook, method="json_schema")
+    llm = chat_model(RUNBOOK_MAX_OUTPUT_TOKENS).with_structured_output(Runbook, method="json_schema")
     context = _evidence_context(evidence)
     return llm.invoke(
         [
